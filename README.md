@@ -1,6 +1,30 @@
 # Local document OCR and citation assistant
 
-A Python/Tk desktop application that processes documents locally with Tesseract and a local Ollama vision model. It produces a candidate BibTeX citation and a separate one-page summary, including analysis of plots and figures. No document is sent to a cloud inference service. Software/model installation requires internet; subsequent analysis works offline once dependencies, language packs and model weights are installed.
+Turn local PDFs, Word documents and images into a candidate BibTeX citation and a separate one-page summary, including plot and figure analysis.
+
+## Quick start and use
+
+On Ubuntu/Debian with **Python 3.12+**, run these commands from the cloned repository directory:
+
+```sh
+sudo apt-get update
+sudo apt-get install python3-venv python3-tk tesseract-ocr tesseract-ocr-eng
+python3 bootstrap.py
+```
+
+1. In the GUI, click **Diagnostics**. If Ollama is missing, click **Install Ollama (Linux)** and wait for installation.
+2. Choose **`qwen3-vl:8b`** and GPU **`3090`** for a first run. Select `gemma4:31b` if preferred; its memory needs are higher. Use `both` only after checking the [GPU compatibility requirements](MODEL_COMPATIBILITY.md).
+3. Click **Start / connect**, then **Setup / load model**. Wait for the model download and successful vision inference check.
+4. Browse for a document and an output folder. Keep OCR language `eng` and visual page limit `0` to analyze all graphical pages, or adjust them as needed.
+5. Click **Analyze document**. Read the **BibTeX** and **Summary** tabs; the **Activity** tab shows the saved folder. Open `citation.bib`, `summary.pdf` or `summary.txt` there and review the citation, figures and summary against the source.
+
+For later sessions, launch from the repository directory:
+
+```sh
+.venv/bin/python -m localocr
+```
+
+Windows/macOS and optional document converters are covered in [Installation details](#installation-details). Internet is needed for software/model installation; document processing uses local Tesseract and Ollama and can run offline after setup.
 
 ## Hardware and model requirements
 
@@ -10,38 +34,25 @@ Ollama currently lists both the RTX 3090 (CC 8.6) and Tesla M40 (CC 5.2); the M4
 
 See [the compatibility review](MODEL_COMPATIBILITY.md) for verified sources, approximate memory ranges, quality rationale and the procedure for proving actual two-card inference. Fit estimates are not measured guarantees. No NVIDIA GPU execution has been tested in this cloud environment.
 
-## Install and launch
+## Installation details
 
-Python **3.12+** is required. On Ubuntu/Debian, install the desktop/OCR dependencies first:
+Python **3.12+** and a graphical desktop are required. `bootstrap.py` creates `.venv`, installs the application and launches the GUI; use `python3 bootstrap.py --no-launch` to install without opening a window. Python packages are version-ranged in `pyproject.toml`, not fully locked; installation uses the configured Python package index.
+
+For legacy DOC, ODT and RTF input, also install LibreOffice:
 
 ```sh
-sudo apt-get update
-sudo apt-get install python3-venv python3-tk tesseract-ocr tesseract-ocr-eng
-# Optional: enables legacy DOC, ODT and RTF input
 sudo apt-get install libreoffice-writer
-python3 bootstrap.py
 ```
 
-`bootstrap.py` creates `.venv`, installs the application and launches the GUI. Use `--no-launch` to install without opening a window. Python packages are version-ranged in `pyproject.toml`, not fully locked; installation uses the configured Python package index. On Windows, use a Python installation with Tcl/Tk, install Tesseract separately and add it to PATH, install Ollama from its official download page, then run `py bootstrap.py`. On macOS, install Python with Tk, Tesseract, and Ollama; NVIDIA GPU acceleration described here applies to Linux/Windows only.
+On Windows, use Python 3.12+ with Tcl/Tk, install Tesseract separately and add it to PATH, install Ollama from <https://ollama.com/download>, then run `py bootstrap.py` from the repository directory. Launch again with `.venv\Scripts\python.exe -m localocr`. On macOS, install Python with Tk, Tesseract and Ollama, then run `python3 bootstrap.py`; the NVIDIA GPU setup described here applies to Linux/Windows only.
 
-The **Install Ollama (Linux)** button downloads the official HTTPS binary archive into `~/.local/share/localocr/runtime` without root access or executing a remote shell script. It does not install GPU drivers. Alternatively, install Ollama yourself from <https://ollama.com/download>. The app uses only `http://127.0.0.1:11434` for inference and disables HTTP proxy inheritance on that client. Do not expose Ollama's unauthenticated API to a public network. The user-local installer does not overwrite an existing runtime; it rejects unsafe archive paths, unsafe links and special files, and will report an error if an official archive layout is incompatible. Use the official manual installer in that case.
+The **Install Ollama (Linux)** button downloads the official HTTPS binary archive into `~/.local/share/localocr/runtime` without root access or executing a remote shell script. It does not install GPU drivers. Alternatively, install Ollama yourself from <https://ollama.com/download>. The app uses only `http://127.0.0.1:11434` for inference and disables HTTP proxy inheritance on that client. Do not expose Ollama's unauthenticated API to a public network. The user-local installer does not overwrite an existing runtime; it rejects unsafe archive paths, unsafe links and special files, and reports incompatible archive layouts. Use the official manual installer in that case.
 
-To launch again:
+## Operating notes
 
-```sh
-.venv/bin/python -m localocr
-# Windows: .venv\Scripts\python.exe -m localocr
-```
+GPU mode applies when starting a new server; it cannot reconfigure an existing Ollama service. Stop or configure your existing service separately before changing devices. The app-managed server remains running after the GUI exits; its log is `~/.local/share/localocr/server.log`.
 
-## Use
-
-1. Run **Diagnostics** to check NVIDIA detection, OCR and server status.
-2. Select the model and GPU mode (`3090`, `m40`, `both`, `auto`, or `cpu`), then **Start / connect**. The app-managed server binds to loopback and remains running after the GUI exits. Its log is `~/.local/share/localocr/server.log`.
-3. Verify the model tag, then **Setup / load model**. Missing weights are pulled by the local Ollama server; setup checks vision support and performs a real vision inference warmup. A missing tag, insufficient memory, incompatible CUDA backend, or failed download is reported instead of claiming success.
-4. Choose a PDF, DOCX, DOC/ODT/RTF, UTF-8 TXT/Markdown, or image. Select an output folder and OCR language codes (for example `eng` or `eng+deu`; install matching Tesseract language packs).
-5. Click **Analyze document**. Results appear in the GUI and in a unique folder under your output location.
-
-**Visual page limit** defaults to `0` (all graphical pages). Setting a positive limit saves inference time; the report identifies omissions. Large scanned files may require many vision calls. Cancel is cooperative between pages and streamed model responses; a blocked request/OCR operation can take up to 180 seconds to return. Closing the GUI cancels work but leaves a started Ollama server running.
+**Visual page limit** defaults to `0` (all graphical pages). A positive limit saves inference time and the report identifies omissions. For OCR languages such as `eng+deu`, install all matching Tesseract language packs first. Large scanned files may require many vision calls. Cancel is cooperative between pages and streamed model responses; a blocked request/OCR operation can take up to 180 seconds to return. Closing the GUI cancels work but leaves a started Ollama server running.
 
 ## Processing and outputs
 
@@ -71,4 +82,20 @@ All outputs and temporary conversions stay local. Temporary files are removed af
 .venv/bin/python -m pytest -q
 ```
 
-The tests exercise real PDF extraction, real Tesseract OCR on a generated scanned PDF, DOCX tables, graphical page selection, BibTeX escaping, cancellation/error handling and single-page PDF export. Pipeline integration uses a deterministic fake model; it does not certify model quality, catalog availability, GPU compatibility or real Ollama inference. The application performs the latter inference smoke check during **Setup / load model** on the target machine.
+The tests exercise real text/scanned PDF extraction, Tesseract OCR, DOCX paragraphs/tables/scanned images, multipage TIFFs, figure selection, BibTeX escaping, cancellation/error handling and one-page PDF export. End-to-end tests use the real HTTP client against a deterministic local Ollama-shaped server. GUI tests exercise diagnostics, model setup, document selection, analysis, displayed outputs and error recovery. They use simulated model responses and do not measure inference quality.
+
+GUI tests require a graphical display and are skipped when one is unavailable. On a headless Linux development machine, install `xvfb` and `xauth`, then run:
+
+```sh
+xvfb-run -a .venv/bin/python -m pytest -q
+```
+
+Functionality check on 2026-11-24:
+
+- **36 tests passed**, including both GUI tests under a virtual display. The native window was also inspected for visible controls and result tabs.
+- Bootstrap installation (`python bootstrap.py --no-launch`), dependency consistency (`pip check`) and Python compilation passed.
+- The actual official Linux Ollama archive installed successfully through the app installer, with TLS verification enabled. The installed runtime reported version 0.40.18.
+- Real Ollama inference could not be tested: startup needs to create its local key in `~/.ollama`, but this cloud machine's home directory is read-only. No model inference or GPU execution is claimed. This is a cloud validation limitation; on the local workstation, use a writable home directory and **Setup / load model** to perform the real vision warmup.
+- Optional LibreOffice conversion was not exercised because LibreOffice is absent here. The RTX 3090/M40 load, per-card allocation, performance and summary accuracy still need validation on the target hardware using [the compatibility procedure](MODEL_COMPATIBILITY.md#validate-on-the-workstation).
+
+The check also fixed loss of OCR text beyond DOCX visual limits, crashes on external DOCX image links, and accepting token-truncated model responses as complete. Diagnostics now recognizes Ollama installed in the app's user-local runtime directory.

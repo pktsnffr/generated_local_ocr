@@ -113,3 +113,12 @@ def test_safe_runtime_install_and_path_rejection(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="Unsafe archive"):
         module.install_linux(lambda _: None, threading.Event())
     assert not (tmp_path / "escape").exists()
+
+
+def test_token_limited_response_is_not_exported_as_complete(monkeypatch):
+    client = Client()
+    monkeypatch.setattr(client.http, "post", lambda *a, **kw: Response([
+        {"message": {"content": "Partial summary"}, "done": True, "done_reason": "length"}
+    ]))
+    with pytest.raises(RuntimeError, match="output-token limit"):
+        client.chat("test", "hello")

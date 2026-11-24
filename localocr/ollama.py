@@ -191,6 +191,8 @@ class Client:
                 data = json.loads(line)
                 if data.get("error"):
                     raise RuntimeError(data["error"])
+                if data.get("done") and data.get("done_reason") == "length":
+                    raise RuntimeError("Model response reached its output-token limit; the result is incomplete. Try a smaller document section or a different model.")
                 if status and data.get("status"):
                     status(data["status"])
                 text.append(data.get("message", {}).get("content", ""))

@@ -114,19 +114,26 @@ def parse(path, language, visual_limit, log, cancel):
         text = "\n".join(p.text for p in doc.paragraphs)
         text += "\n" + "\n".join(" | ".join(cell.text for cell in row.cells) for table in doc.tables for row in table.rows)
         result = Parsed([Page("document text (DOCX; no page numbers)", text)])
-        pictures = [rel.target_part for rel in doc.part.rels.values() if "image" in rel.reltype]
+        image_rels = [rel for rel in doc.part.rels.values() if "image" in rel.reltype]
+        external = sum(rel.is_external for rel in image_rels)
+        if external:
+            result.warnings.append(f"Skipped {external} externally linked DOCX images; only embedded local images are analyzed.")
+        pictures = [rel.target_part for rel in image_rels if not rel.is_external]
+        needs_ocr = not readable(text)
         for i, part in enumerate(pictures):
             check_cancel(cancel)
-            if visual_limit and i >= visual_limit:
-                result.warnings.append(f"Visual limit omitted {len(pictures) - i} DOCX images.")
-                break
+            retain = visual_limit == 0 or i < visual_limit
+            if not retain and not needs_ocr:
+                continue
             try:
                 with Image.open(BytesIO(part.blob)) as picture:
                     picture = ImageOps.exif_transpose(picture).convert("RGB")
-                    recovered = ocr(picture, language) if not readable(text) else ""
-                    result.pages.append(Page(f"embedded image {i + 1}", recovered, encode_image(picture), not readable(text)))
+                    recovered = ocr(picture, language) if needs_ocr else ""
+                    result.pages.append(Page(f"embedded image {i + 1}", recovered, encode_image(picture) if retain else None, needs_ocr))
             except (OSError, Image.DecompressionBombError) as exc:
                 result.warnings.append(f"Embedded image {i + 1} could not be decoded: {exc}")
+        if visual_limit and len(pictures) > visual_limit:
+            result.warnings.append(f"Visual limit omitted {len(pictures) - visual_limit} DOCX images from vision analysis; required OCR was still processed.")
         result.warnings.append("DOCX floating text boxes, equations and charts may be incomplete. Export to PDF for layout-aware figure analysis.")
         return result
     result = Parsed()

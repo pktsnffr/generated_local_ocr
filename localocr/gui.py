@@ -8,7 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
-from .ollama import Cancelled, Client, DEFAULT_MODEL, gpu_inventory, install_linux
+from .ollama import Cancelled, Client, DEFAULT_MODEL, gpu_inventory, install_linux, ollama_binary
 from .pipeline import run
 from .models import CATALOG, capacity_report
 
@@ -120,8 +120,9 @@ class App:
             cards = gpu_inventory()
             self.events.put(("hardware", cards))
             self.log("NVIDIA GPUs: " + (str(cards) if cards else "not detected; check nvidia-smi and host drivers"))
-            for tool in ("tesseract", "libreoffice", "ollama"):
+            for tool in ("tesseract", "libreoffice"):
                 self.log(f"{tool}: {shutil.which(tool) or 'not on PATH'}")
+            self.log(f"ollama: {ollama_binary() or 'not installed'}")
             client = Client(self.cancel)
             self.log("Ollama loopback API: " + ("responding" if client.ready() else "not running"))
             if client.ready():

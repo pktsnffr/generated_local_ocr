@@ -78,3 +78,40 @@ def test_readability():
     assert not readable("\ufffd" * 100)
     assert not readable("x")
     assert readable("This is a useful paragraph with real natural language content.")
+
+
+def test_docx_visual_limit_preserves_required_ocr(tmp_path):
+    doc = Document()
+    font = ImageFont.truetype("DejaVuSans.ttf", 50)
+    labels = ("FIRST SCANNED PAGE 12345", "SECOND SCANNED PAGE 67890")
+    for index, label in enumerate(labels):
+        image = Image.new("RGB", (1800, 400), "white")
+        ImageDraw.Draw(image).text((50, 100), label, font=font, fill="black")
+        path = tmp_path / f"scan-{index}.png"
+        image.save(path)
+        doc.add_picture(str(path))
+    path = tmp_path / "scanned.docx"
+    doc.save(path)
+
+    result = parse(path, "eng", 1, lambda _: None, threading.Event())
+
+    text = "\n".join(page.text for page in result.pages)
+    assert all(label in text for label in labels)
+    assert sum(page.ocr for page in result.pages) == 2
+    assert sum(bool(page.image) for page in result.pages) == 1
+    assert any("1 DOCX images from vision analysis" in warning for warning in result.warnings)
+
+
+def test_docx_external_image_is_skipped_without_losing_text(tmp_path):
+    from docx.opc.constants import RELATIONSHIP_TYPE
+
+    doc = Document()
+    doc.add_paragraph("A document with enough useful text to read without optical character recognition.")
+    doc.part.rels.get_or_add_ext_rel(RELATIONSHIP_TYPE.IMAGE, "https://example.invalid/linked.png")
+    path = tmp_path / "linked.docx"
+    doc.save(path)
+
+    result = parse(path, "eng", 0, lambda _: None, threading.Event())
+
+    assert "enough useful text" in result.pages[0].text
+    assert any("externally linked" in warning for warning in result.warnings)
